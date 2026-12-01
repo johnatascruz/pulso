@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#eef0ef">
+<meta name="viewport"<meta name="theme-color" content="#eef0ef">
 <meta name="description" content="Pulso: metrônomo digital com tap tempo, subdivisões e acentos.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -65,6 +65,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:32px}
 .ts{display:flex;align-items:center;gap:10px;justify-content:space-between}
 .ts b{font-size:28px;min-width:70px;text-align:center;font-variant-numeric:tabular-nums}
 select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px;min-height:44px}
+.bt{color:var(--mute);font-size:14px;line-height:1.45}
 .keys{color:var(--mute);font-size:13px;text-align:center}
 @media (max-width:380px){.stage{grid-template-columns:120px 1fr}#bpmv{font-size:72px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -134,6 +135,12 @@ select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padd
     <div class="lab">Volume</div>
     <input id="vol" type="range" min="0" max="100" aria-label="Volume">
   </section>
+  <section class="card" aria-label="Bluetooth">
+    <div class="lab">Bluetooth</div>
+    <div class="bt" id="btst" role="status"></div>
+    <div class="row"><button id="btbtn" style="flex:1">Conectar dispositivo</button></div>
+    <div class="bt">Fones e caixas de som: pareie nas configurações do aparelho e o som do Pulso sai por eles. No áudio Bluetooth pode haver um pequeno atraso em relação ao pêndulo.</div>
+  </section>
   <div class="keys">Espaço inicia e pausa · ↑ ↓ ajustam o andamento (Shift = 5) · T marca o tempo</div>
 </main>
 
@@ -198,7 +205,7 @@ function toggle(){running?stop():start()}
 function frame(){
   var arm=$("arm"),now=ctx?ctx.currentTime:0;
   if(running){
-    while(q.length&&q[0].t<=now){last=q.shift()}
+    while(q.length&&q[0].t<=now){last=q.shift();btSend(last)}
     if(last){var ph=clamp((now-last.t)/last.dur,0,1);
       arm.style.transition="none";
       arm.style.transform="rotate("+((last.c%2?-1:1)*Math.cos(Math.PI*ph)*22)+"deg)"}
@@ -231,6 +238,40 @@ document.addEventListener("keydown",function(e){
   else if(e.key==="ArrowDown"){e.preventDefault();setBpm(S.bpm-(e.shiftKey?5:1))}
   else if(e.key==="t"||e.key==="T"){tap()}
 });
+var SVC="7b3f0001-5d0e-4a8b-9c11-0a7e50b5e001",CHR="7b3f0002-5d0e-4a8b-9c11-0a7e50b5e001",btDev=null,btChar=null;
+function btMsg(t){$("btst").textContent=t}
+function btUi(){$("btbtn").textContent=btDev&&btDev.gatt.connected?"Desconectar":"Conectar dispositivo"}
+function btSend(e){
+  if(!btChar)return;
+  try{var st=S.acc[e.beat],f=st==="accent"?0:st==="mute"?2:1,b=S.bpm;
+    var data=new Uint8Array([f,e.beat,b>>8,b&255,S.beats]);
+    var p=(btChar.writeValueWithoutResponse||btChar.writeValue).call(btChar,data);
+    if(p&&p.catch)p.catch(function(){});
+  }catch(x){}
+}
+function btDown(){btChar=null;btUi();btMsg("Bluetooth desconectado.")}
+function btConnect(){
+  btMsg("Procurando dispositivos…");
+  navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[SVC]}).then(function(d){
+    btDev=d;d.addEventListener("gattserverdisconnected",btDown);
+    btMsg("Conectando a "+(d.name||"dispositivo")+"…");
+    return d.gatt.connect()}).then(function(srv){
+    var nm=btDev.name||"dispositivo";
+    return srv.getPrimaryService(SVC).then(function(s){return s.getCharacteristic(CHR)}).then(function(c){
+      btChar=c;btMsg("Conectado a "+nm+". As batidas estão sendo enviadas.");btUi();
+    },function(){btChar=null;btMsg("Conectado a "+nm+", mas ele não tem o serviço do Pulso e não recebe as batidas.");btUi()});
+  }).catch(function(e){
+    btDev=null;btChar=null;btUi();
+    btMsg(e&&e.name==="NotFoundError"?"Nenhum dispositivo escolhido.":"Não foi possível conectar.");
+  });
+}
+if(!navigator.bluetooth){
+  $("btbtn").disabled=true;
+  btMsg("Este navegador não permite conexão Bluetooth direta pelo app. Use o Chrome no Android ou no computador. No iPhone, o Safari não oferece esse recurso.");
+}else{
+  btMsg("Conecte um dispositivo Bluetooth de baixa energia para receber as batidas do Pulso.");
+  $("btbtn").onclick=function(){if(btDev&&btDev.gatt.connected){btDev.gatt.disconnect()}else{btConnect()}};
+}
 S.bpm=clamp(+S.bpm||100,20,300);S.beats=clamp(+S.beats||4,1,12);fixAcc();render();requestAnimationFrame(frame);
 })();
 </script>

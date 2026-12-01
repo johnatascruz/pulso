@@ -1,6 +1,6 @@
 // Service worker do Pulso: permite uso offline.
 // Ao publicar uma nova versão do app, troque o número em CACHE.
-const CACHE = "pulso-v1";
+const CACHE = "pulso-v2";
 const ARQUIVOS = ["./", "index.html", "manifest.webmanifest",
   "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png",
   "icons/apple-touch-icon.png", "icons/favicon-32.png"];
